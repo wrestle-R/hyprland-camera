@@ -40,12 +40,20 @@ impl Camera {
     }
 
     fn open_device(device: &Path) -> Result<Self, String> {
-        // decodebin accepts compressed webcam formats as well as raw video.
+        // UVC webcams often deliver complete JPEGs. Pass them through so
+        // saving a photo keeps the camera's original detail and metadata.
+        Self::open_pipeline(device, "image/jpeg").or_else(|_| {
+            // Keep support for cameras that need a raw or decoded video path.
+            Self::open_pipeline(device, "decodebin ! videoconvert ! jpegenc quality=93")
+        })
+    }
+
+    fn open_pipeline(device: &Path, frame_format: &str) -> Result<Self, String> {
         // Keep one JPEG queued so a slow webview never falls behind the camera.
-        let pipeline = gst::parse::launch(
-            "v4l2src name=webcam ! decodebin ! videoconvert ! jpegenc quality=93 ! \
-             appsink name=frames max-buffers=1 drop=true sync=false wait-on-eos=false",
-        )
+        let pipeline = gst::parse::launch(&format!(
+            "v4l2src name=webcam ! {frame_format} ! \
+             appsink name=frames max-buffers=1 drop=true sync=false wait-on-eos=false"
+        ))
         .map_err(|error| format!("Could not load the camera plugins. {error}"))?
         .downcast::<gst::Pipeline>()
         .expect("multiple GStreamer elements form a pipeline");
