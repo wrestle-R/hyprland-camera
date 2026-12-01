@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Comment=Take photos with your webcam
+Exec=hyprland-camera
+Icon=local.hyprland.camera
+Terminal=false
+StartupWMClass=hyprland-camera
+Categories=AudioVideo;Video;
+Keywords=Webcam;Photo;
