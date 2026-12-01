@@ -1,6 +1,6 @@
 {
   "productName": "Camera",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "local.hyprland.camera",
   "build": {
     "frontendDist": "../frontend"

@@ -1,5 +1,5 @@
 pkgname=hyprland-camera
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='A small Tauri webcam app for Linux'
 arch=('x86_64')

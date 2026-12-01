@@ -1,0 +1,192 @@
+name: Linux release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a release from the default branch
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Check version and identify source
+        id: version
+        run: |
+          version=$(jq -er .version src-tauri/tauri.conf.json)
+          cargo_version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' src-tauri/Cargo.toml)
+          arch_version=$(sed -n 's/^pkgver=//p' PKGBUILD)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$cargo_version"
+          test "$version" = "$arch_version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          printf 'version=%s\ntag=v%s\ncommit=%s\n' "$version" "$version" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  appimage:
+    name: AppImage (x86-64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    needs: version
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - name: Install build and smoke-test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev \
+            libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools \
+            libfuse2 patchelf xvfb xauth xdotool
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Build and check AppImage
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cargo fmt --check --manifest-path src-tauri/Cargo.toml
+          node --check frontend/camera.js
+          bash .github/scripts/build-appimage.sh "$RUNNER_TEMP/release"
+          bash .github/scripts/check-appimage.sh "$RUNNER_TEMP/release/hyprland-camera-$RELEASE_VERSION-x86_64.AppImage"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: appimage
+          path: ${{ runner.temp }}/release/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+
+  arch:
+    name: Arch package (x86-64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    needs: version
+    container: archlinux@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git dbus gst-plugins-base gst-plugins-good \
+            webkit2gtk-4.1 xdg-utils pkgconf rust desktop-file-utils
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - name: Build and inspect the Arch package
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          useradd --create-home builder
+          source_date_epoch=$(git log -1 --format=%ct)
+          source_dir=$(mktemp -d)
+          git archive HEAD | bsdtar -xf - -C "$source_dir"
+          chown -R builder:builder "$source_dir"
+          install -d -o builder -g builder "$RUNNER_TEMP/release"
+          cd "$source_dir"
+          runuser -u builder -- env PKGDEST="$RUNNER_TEMP/release" \
+            SOURCE_DATE_EPOCH="$source_date_epoch" CARGO_BUILD_JOBS=3 makepkg --noconfirm
+          archives=("$RUNNER_TEMP"/release/hyprland-camera-"$RELEASE_VERSION"-*-x86_64.pkg.tar.zst)
+          test "${#archives[@]}" -eq 1
+          pacman -Qp "${archives[0]}"
+          mkdir "$source_dir/package-check"
+          bsdtar -xf "${archives[0]}" -C "$source_dir/package-check"
+          test -x "$source_dir/package-check/usr/bin/hyprland-camera"
+          desktop-file-validate "$source_dir/package-check/usr/share/applications/local.hyprland.camera.desktop"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arch-package
+          path: ${{ runner.temp }}/release/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    needs: [version, appimage, arch]
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ needs.version.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+      RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - name: Publish both packages together
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          appimage="hyprland-camera-$RELEASE_VERSION-x86_64.AppImage"
+          arch_packages=(hyprland-camera-"$RELEASE_VERSION"-*-x86_64.pkg.tar.zst)
+          test "${#arch_packages[@]}" -eq 1
+          arch_package="${arch_packages[0]}"
+          sha256sum "$appimage" "$arch_package" > SHA256SUMS
+
+          # A retry can resume a draft. Never update assets on a published tag.
+          if tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha 2>/dev/null); then
+            test "$tagged_commit" = "$RELEASE_COMMIT"
+          fi
+          if release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish); then
+            if [ "$(jq -r .isDraft <<< "$release")" = false ]; then
+              test "$tagged_commit" = "$RELEASE_COMMIT"
+              gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url
+              exit 0
+            fi
+            if [ -z "$tagged_commit" ]; then
+              test "$(jq -r .targetCommitish <<< "$release")" = "$RELEASE_COMMIT"
+            fi
+          else
+            cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
+          ### Downloads for x86-64 Linux
+
+          Download the AppImage and run it from your downloads folder.
+
+          \`\`\`sh
+          chmod +x "$appimage"
+          ./"$appimage"
+          \`\`\`
+
+          If FUSE is unavailable, run \`APPIMAGE_EXTRACT_AND_RUN=1 ./$appimage\`.
+
+          On Arch Linux, you can install the native package with Pacman.
+
+          \`\`\`sh
+          sudo pacman -U "./$arch_package"
+          \`\`\`
+
+          Check either download with the accompanying \`SHA256SUMS\` file.
+          NOTES
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$RELEASE_COMMIT" --title "Camera $RELEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$appimage" "$arch_package" SHA256SUMS
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
