@@ -19,7 +19,19 @@ pub fn folder(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn save(folder: &Path, jpeg: &[u8]) -> Result<String, String> {
-    save_jpeg(folder, jpeg).map_err(|error| format!("Could not save the photo. {error}"))
+    save_jpeg(folder, jpeg).map_err(|error| {
+        let reason = match error.kind() {
+            ErrorKind::AlreadyExists if folder.is_file() => {
+                "A file named Camera is blocking the photo folder. Move it and try again.".into()
+            }
+            ErrorKind::PermissionDenied => {
+                "Check that you have permission to write to the photo folder.".into()
+            }
+            ErrorKind::StorageFull => "Free some disk space and try again.".into(),
+            _ => error.to_string(),
+        };
+        format!("Could not save the photo. {reason}")
+    })
 }
 
 fn save_jpeg(folder: &Path, jpeg: &[u8]) -> std::io::Result<String> {

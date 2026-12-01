@@ -52,6 +52,7 @@ async function drawFrame(frame) {
     }
     context.drawImage(image, 0, 0);
   } finally {
+    // Each JPEG gets its own URL. Release it after drawing to bound memory.
     URL.revokeObjectURL(source);
   }
 }
@@ -86,10 +87,12 @@ async function takePhoto() {
   saving = true;
   shutter.disabled = true;
   feedback.textContent = "Saving…";
+  feedback.removeAttribute("title");
 
   try {
     const filename = await invoke("take_photo");
-    feedback.textContent = `Saved ${filename}`;
+    feedback.textContent = "Photo saved";
+    feedback.title = filename;
     if (!reducedMotion.matches) {
       flash.animate([{ opacity: 0.32 }, { opacity: 0 }], { duration: 180 });
     }
@@ -109,6 +112,7 @@ async function openPhotos() {
   try {
     await invoke("open_photos");
   } catch (error) {
+    feedback.removeAttribute("title");
     feedback.textContent = String(error);
   } finally {
     photos.disabled = false;

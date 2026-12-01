@@ -10,6 +10,7 @@ tauri-build = "2"
 chrono = "0.4"
 gstreamer = "0.25"
 gstreamer-app = "0.25"
+notify-rust = { version = "4", default-features = false, features = ["d"] }
 tauri = "2"
 tempfile = "3"
 
