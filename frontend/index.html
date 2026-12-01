@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Camera</title>
+    <link rel="stylesheet" href="camera.css">
+    <script src="camera.js" defer></script>
+  </head>
+  <body>
+    <main class="camera">
+      <div class="viewfinder">
+        <canvas id="preview" aria-label="Live camera preview" hidden></canvas>
+        <span id="live" class="live" hidden>Live</span>
+        <div id="camera-message" class="camera-message">
+          <p id="camera-status" role="status">Starting camera…</p>
+          <button id="retry" class="text-button" type="button" hidden>Try again</button>
+        </div>
+        <div id="flash" class="flash" aria-hidden="true"></div>
+      </div>
+
+      <footer class="controls">
+        <p id="feedback" class="feedback" role="status"></p>
+        <button id="shutter" class="shutter" type="button" aria-label="Take photo"
+          aria-keyshortcuts="Space" title="Take photo (Space)" disabled></button>
+        <button id="photos" class="text-button photos" type="button">Photos</button>
+      </footer>
+    </main>
+  </body>
+</html>

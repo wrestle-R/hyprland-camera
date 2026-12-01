@@ -1,0 +1,26 @@
+{
+  "productName": "Camera",
+  "version": "0.1.0",
+  "identifier": "local.hyprland.camera",
+  "build": {
+    "frontendDist": "../frontend"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Camera",
+        "width": 800,
+        "height": 560,
+        "minWidth": 340,
+        "minHeight": 320
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' blob:; script-src 'self'; style-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}

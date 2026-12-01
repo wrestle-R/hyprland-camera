@@ -1,0 +1,17 @@
+[package]
+name = "hyprland-camera"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+chrono = "0.4"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+tauri = "2"
+tempfile = "3"
+
+[profile.release]
+strip = true

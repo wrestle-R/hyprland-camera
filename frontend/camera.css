@@ -1,0 +1,181 @@
+:root {
+  color-scheme: dark;
+  --shell: #171c24;
+  --viewfinder: #090c10;
+  --line: #303a47;
+  --text: #e3eaf1;
+  --muted: #a2aeba;
+  --accent: #bbd9ec;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--shell);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.camera {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+  padding: 12px 12px 0;
+}
+
+.viewfinder {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--viewfinder);
+}
+
+#preview,
+.flash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#preview {
+  object-fit: contain;
+}
+
+.live {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  color: #eef6fb;
+  background: #121923e8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.live::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
+.camera-message {
+  max-width: 34ch;
+  padding: 12px;
+  text-align: center;
+}
+
+.camera-message p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+
+.camera-message:has(button[hidden]) p {
+  margin: 0;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 10px 4px;
+}
+
+.feedback {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.text-button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--shell);
+  cursor: pointer;
+}
+
+.text-button:hover:not(:disabled) {
+  background: #283442;
+}
+
+.text-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.photos {
+  justify-self: end;
+}
+
+.shutter {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.shutter::before {
+  content: "";
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: transform 120ms ease;
+}
+
+.shutter:hover:not(:disabled)::before {
+  background: var(--text);
+}
+
+.shutter:active:not(:disabled)::before {
+  transform: scale(0.91);
+}
+
+.shutter:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.flash {
+  pointer-events: none;
+  background: white;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shutter::before {
+    transition: none;
+  }
+}
