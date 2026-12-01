@@ -57,7 +57,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential ca-certificates curl file git jq nodejs npm pkg-config xz-utils \
+            build-essential ca-certificates curl file git jq pkg-config xz-utils \
             libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-bin \
             libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools \
@@ -66,6 +66,9 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.22.3'
       - name: Build and check AppImage
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
@@ -77,7 +80,7 @@ jobs:
           chown -R builder:builder "$source_dir"
           install -d -o builder -g builder "$RUNNER_TEMP/release"
           cd "$source_dir"
-          runuser -u builder -- env CARGO_BUILD_JOBS=3 bash -euo pipefail -c '
+          runuser -u builder -- env "PATH=$PATH" CARGO_BUILD_JOBS=3 bash -euo pipefail -c '
             curl --proto "=https" --tlsv1.2 -fsSL https://sh.rustup.rs |
               sh -s -- -y --profile minimal --default-toolchain "$1" --component rustfmt
             source "$HOME/.cargo/env"
