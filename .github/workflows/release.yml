@@ -19,7 +19,7 @@ defaults:
 
 jobs:
   version:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -45,33 +45,47 @@ jobs:
 
   appimage:
     name: AppImage (x86-64)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: version
+    container: ubuntu:22.04
     env:
-      RUSTUP_TOOLCHAIN: '1.100.1'
+      RELEASE_RUST_VERSION: '1.100.1'
     steps:
+      - name: Install build and smoke-test dependencies
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl file git jq nodejs npm pkg-config xz-utils \
+            libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-bin \
+            libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools \
+            libfuse2 patchelf xvfb xauth xdotool
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
-      - name: Install build and smoke-test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev \
-            libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools \
-            libfuse2 patchelf xvfb xauth xdotool
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
       - name: Build and check AppImage
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
-          cargo fmt --check --manifest-path src-tauri/Cargo.toml
-          node --check frontend/camera.js
-          bash .github/scripts/build-appimage.sh "$RUNNER_TEMP/release"
-          bash .github/scripts/check-appimage.sh "$RUNNER_TEMP/release/hyprland-camera-$RELEASE_VERSION-x86_64.AppImage"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          useradd --create-home builder
+          source_dir=$(mktemp -d)
+          git archive HEAD | tar -xf - -C "$source_dir"
+          chown -R builder:builder "$source_dir"
+          install -d -o builder -g builder "$RUNNER_TEMP/release"
+          cd "$source_dir"
+          runuser -u builder -- env CARGO_BUILD_JOBS=3 bash -euo pipefail -c '
+            curl --proto "=https" --tlsv1.2 -fsSL https://sh.rustup.rs |
+              sh -s -- -y --profile minimal --default-toolchain "$1" --component rustfmt
+            source "$HOME/.cargo/env"
+            cargo fmt --check --manifest-path src-tauri/Cargo.toml
+            node --check frontend/camera.js
+            bash .github/scripts/build-appimage.sh "$2"
+            bash .github/scripts/check-appimage.sh "$2/hyprland-camera-$3-x86_64.AppImage"
+          ' bash "$RELEASE_RUST_VERSION" "$RUNNER_TEMP/release" "$RELEASE_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: appimage
@@ -81,7 +95,7 @@ jobs:
 
   arch:
     name: Arch package (x86-64)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: version
     container: archlinux@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
@@ -98,6 +112,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           useradd --create-home builder
           source_date_epoch=$(git log -1 --format=%ct)
           source_dir=$(mktemp -d)
@@ -123,7 +138,7 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [version, appimage, arch]
     permissions:
