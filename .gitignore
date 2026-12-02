@@ -1,4 +1,5 @@
 /src-tauri/target/
+/local-docs/
 /src-tauri/gen/
 /pkg/
 /src/
